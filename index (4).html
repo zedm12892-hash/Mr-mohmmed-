@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>المساعد المطور الذاتي - أي مفتاح وأي نموذج</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            background: #0f0f0f;
+            color: #e0e0e0;
+            padding: 20px;
+            max-width: 1000px;
+            margin: auto;
+        }
+        .container { display: flex; flex-direction: column; gap: 15px; }
+        h1 { color: #00ff88; text-align: center; }
+        .api-section {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .api-section input, .api-section select {
+            padding: 10px;
+            background: #1a1a1a;
+            border: 1px solid #333;
+            color: #fff;
+            border-radius: 5px;
+        }
+        #apiKey { flex: 2; min-width: 180px; }
+        #providerSelect { flex: 1; min-width: 120px; }
+        #modelInput { flex: 1; min-width: 150px; }
+        #customUrl { flex: 2; min-width: 200px; }
+        .controls { display: flex; gap: 10px; flex-wrap: wrap; }
+        textarea {
+            width: 100%; height: 100px; background: #1a1a1a;
+            border: 1px solid #333; color: #fff; padding: 10px;
+            border-radius: 5px; resize: vertical;
+        }
+        button {
+            padding: 10px 20px; border: none; cursor: pointer;
+            color: white; font-weight: bold; border-radius: 5px; transition: 0.3s;
+        }
+        #addBtn { background: #28a745; }
+        #finishBtn { background: #dc3545; }
+        #undoBtn { background: #ffc107; color: #000; }
+        #extractBtn { background: #17a2b8; }
+        #trainBtn { background: #6f42c1; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .output-section {
+            background: #000; border: 1px solid #333; border-radius: 5px;
+            padding: 15px; white-space: pre-wrap; font-family: 'Courier New', monospace;
+            color: #0f0; max-height: 400px; overflow-y: auto;
+        }
+        .status { color: #aaa; font-size: 0.9em; }
+        .log-section {
+            background: #111; border: 1px solid #333; border-radius: 5px;
+            padding: 10px; max-height: 200px; overflow-y: auto;
+            font-size: 0.8em; color: #ccc;
+        }
+        .log-entry { margin-bottom: 8px; }
+        .user-log { color: #66ccff; }
+        .assistant-log { color: #99ff99; }
+        .hidden { display: none; }
+
+        .modal {
+            display: none; position: fixed; z-index: 100; left: 0; top: 0;
+            width: 100%; height: 100%; background-color: rgba(0,0,0,0.7);
+            justify-content: center; align-items: center;
+        }
+        .modal-content {
+            background: #1e1e1e; padding: 25px; border-radius: 12px;
+            width: 90%; max-width: 600px; color: #ddd;
+            box-shadow: 0 0 20px rgba(0,255,136,0.3);
+            max-height: 90vh; overflow-y: auto;
+        }
+        .modal-content h2 { color: #00ff88; margin-bottom: 15px; }
+        .modal-content textarea {
+            width: 100%; height: 200px; background: #111;
+            border: 1px solid #555; color: #fff; font-family: 'Courier New', monospace;
+            padding: 10px; margin-bottom: 15px;
+        }
+        .modal-buttons { display: flex; gap: 10px; flex-wrap: wrap; }
+        .modal-buttons button { flex: 1; min-width: 80px; }
+        #closeTrainModal { background: #555; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🚀 المساعد المطور الذاتي - أي مفتاح وأي نموذج</h1>
+
+    <div class="api-section">
+        <input type="password" id="apiKey" placeholder="مفتاح API (أي خدمة)">
+        <select id="providerSelect">
+            <option value="groq">Groq</option>
+            <option value="gemini">Gemini</option>
+            <option value="openai">OpenAI</option>
+            <option value="custom">OpenAI-compatible (مخصص)</option>
+        </select>
+        <input type="text" id="modelInput" placeholder="اسم النموذج">
+        <input type="text" id="customUrl" class="hidden" placeholder="https://api.example.com/v1/chat/completions">
+        <button id="saveKeyBtn">🔑 حفظ وتجربة</button>
+    </div>
+
+    <div>
+        <textarea id="userInput" placeholder="اكتب طلبك هنا... مثال: سوه ايقونه وادخل فيها معلومات عن الطقس"></textarea>
+    </div>
+
+    <div class="controls">
+        <button id="addBtn">➕ إضافة / تعديل</button>
+        <button id="finishBtn">🏁 إنهاء وإغلاق المشروع</button>
+        <button id="undoBtn">↩️ تراجع عن آخر خطوة</button>
+        <button id="extractBtn">📂 تقسيم الملفات (HTML/CSS/JS)</button>
+        <button id="trainBtn">🧠 تدريب المساعد</button>
+    </div>
+
+    <div class="status" id="status">جاهز. حدد المزود وأدخل المفتاح والنموذج ثم احفظ.</div>
+
+    <h3>📄 المشروع الحالي:</h3>
+    <div class="output-section" id="output">الكود سيظهر هنا...</div>
+
+    <h3>📜 سجل المحادثة:</h3>
+    <div class="log-section" id="log"></div>
+</div>
+
+<!-- نافذة التدريب -->
+<div id="trainModal" class="modal">
+    <div class="modal-content">
+        <h2>🧠 تدريب المساعد</h2>
+        <p style="margin-bottom:10px; font-size:0.9em;">
+            اكتب أي معلومات أو تعليمات تريد من المساعد أن يتعلمها. 
+            سارية تلقائياً في جميع الطلبات المستقبلية.
+        </p>
+        <textarea id="trainingDataInput" placeholder="اكتب تعليماتك هنا..."></textarea>
+        <div class="modal-buttons">
+            <button id="saveTrainingBtn" style="background:#28a745;">💾 حفظ التدريب</button>
+            <button id="exportTrainingBtn" style="background:#17a2b8;">⬇️ تصدير كملف</button>
+            <button id="importTrainingBtn" style="background:#ffc107; color:#000;">⬆️ استيراد من ملف</button>
+            <button id="clearTrainingBtn" style="background:#dc3545;">🗑️ مسح التدريب</button>
+            <button id="closeTrainModal">إغلاق</button>
+        </div>
+        <div id="trainStatus" style="margin-top:10px; font-size:0.8em; color:#aaa;"></div>
+    </div>
+</div>
+<input type="file" id="importFileInput" accept=".json,application/json" style="display:none;">
+
+<script>
+    // ============ إعدادات API (تُحمل من localStorage) ============
+    let API_CONFIG = {
+        provider: localStorage.getItem('api_provider') || '',
+        key: localStorage.getItem('api_key') || '',
+        model: localStorage.getItem('api_model') || '',
+        customUrl: localStorage.getItem('api_custom_url') || ''
+    };
+
+    let codeHistory = '';
+    let historyStack = [];
+    let chatLog = [];
+    let trainingData = '';
+
+    // عناصر الواجهة
+    const apiKeyInput = document.getElementById('apiKey');
+    const providerSelect = document.getElementById('providerSelect');
+    const modelInput = document.getElementById('modelInput');
+    const customUrlInput = document.getElementById('customUrl');
+    const saveKeyBtn = document.getElementById('saveKeyBtn');
+    const userInput = document.getElementById('userInput');
+    const addBtn = document.getElementById('addBtn');
+    const finishBtn = document.getElementById('finishBtn');
+    const undoBtn = document.getElementById('undoBtn');
+    const extractBtn = document.getElementById('extractBtn');
+    const trainBtn = document.getElementById('trainBtn');
+    const outputDiv = document.getElementById('output');
+    const statusDiv = document.getElementById('status');
+    const logDiv = document.getElementById('log');
+
+    const trainModal = document.getElementById('trainModal');
+    const trainingDataInput = document.getElementById('trainingDataInput');
+    const saveTrainingBtn = document.getElementById('saveTrainingBtn');
+    const exportTrainingBtn = document.getElementById('exportTrainingBtn');
+    const importTrainingBtn = document.getElementById('importTrainingBtn');
+    const clearTrainingBtn = document.getElementById('clearTrainingBtn');
+    const closeTrainModalBtn = document.getElementById('closeTrainModal');
+    const trainStatus = document.getElementById('trainStatus');
+    const importFileInput = document.getElementById('importFileInput');
+
+    // إظهار/إخفاء حقل الرابط المخصص
+    function toggleCustomUrl() {
+        if (providerSelect.value === 'custom') {
+            customUrlInput.classList.remove('hidden');
+        } else {
+            customUrlInput.classList.add('hidden');
+        }
+    }
+    providerSelect.addEventListener('change', toggleCustomUrl);
+
+    // ============ تحميل التدريب ============
+    function loadTrainingData() {
+        trainingData = localStorage.getItem('training_data') || '';
+        if (!trainingData) {
+            trainingData = `عندما أقول "سوه ايقونه" قم بإنشاء زر في الصفحة الرئيسية.
+عند الضغط على هذا الزر، انتقل إلى صفحة جديدة (داخلية) تعرض المعلومات التي سأذكرها بعد "ادخل فيها معلومات كذا".
+مثال: إذا قلت "سوه ايقونه وادخل فيها معلومات عن الطقس"، أنشئ زراً مكتوباً عليه "الطقس"، وعند الضغط عليه افتح صفحة داخلية عنوانها "معلومات الطقس" وتحتوي على تفاصيل الطقس.`;
+        }
+        trainingDataInput.value = trainingData;
+    }
+    loadTrainingData();
+
+    // استعادة الحالة السابقة
+    if (API_CONFIG.provider) {
+        providerSelect.value = API_CONFIG.provider;
+        toggleCustomUrl();
+        if (API_CONFIG.provider === 'custom') {
+            customUrlInput.value = API_CONFIG.customUrl || '';
+        }
+    }
+    if (API_CONFIG.key) apiKeyInput.value = API_CONFIG.key;
+    if (API_CONFIG.model) modelInput.value = API_CONFIG.model;
+    if (API_CONFIG.key) {
+        statusDiv.innerText = `🔑 المزود: ${API_CONFIG.provider} | النموذج: ${API_CONFIG.model}`;
+    }
+
+    // ============ إعدادات كل مزود ============
+    function getProviderConfig(provider, model, customUrl = '') {
+        switch (provider) {
+            case 'groq':
+                return {
+                    url: 'https://api.groq.com/openai/v1/chat/completions',
+                    headers: (key) => ({
+                        'Authorization': `Bearer ${key}`,
+                        'Content-Type': 'application/json'
+                    }),
+                    body: (messages) => ({
+                        model: model,
+                        messages: messages
+                    })
+                };
+            case 'gemini':
+                return {
+                    url: (key) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
+                    headers: () => ({ 'Content-Type': 'application/json' }),
+                    body: (messages) => {
+                        const contents = messages.map(m => ({
+                            role: m.role === 'system' ? 'user' : m.role,
+                            parts: [{ text: m.content }]
+                        }));
+                        return { contents };
+                    }
+                };
+            case 'openai':
+                return {
+                    url: 'https://api.openai.com/v1/chat/completions',
+                    headers: (key) => ({
+                        'Authorization': `Bearer ${key}`,
+                        'Content-Type': 'application/json'
+                    }),
+                    body: (messages) => ({
+                        model: model,
+                        messages: messages
+                    })
+                };
+            case 'custom':
+                return {
+                    url: customUrl, // المستخدم يدخل الرابط كاملًا
+                    headers: (key) => ({
+                        'Authorization': `Bearer ${key}`,
+                        'Content-Type': 'application/json'
+                    }),
+                    body: (messages) => ({
+                        model: model,
+                        messages: messages
+                    })
+                };
+            default: return null;
+        }
+    }
+
+    // ============ حفظ وتجربة ============
+    async function testAndSaveKey() {
+        const newKey = apiKeyInput.value.trim();
+        const newModel = modelInput.value.trim();
+        const provider = providerSelect.value;
+        const customUrl = customUrlInput.value.trim();
+
+        if (!newKey) {
+            statusDiv.innerText = '⚠️ الرجاء إدخال مفتاح API.';
+            return;
+        }
+        if (!newModel) {
+            statusDiv.innerText = '⚠️ الرجاء إدخال اسم النموذج.';
+            return;
+        }
+        if (provider === 'custom' && !customUrl) {
+            statusDiv.innerText = '⚠️ الرجاء إدخال رابط API للمزود المخصص.';
+            return;
+        }
+
+        const config = getProviderConfig(provider, newModel, customUrl);
+        if (!config) {
+            statusDiv.innerText = '❌ إعدادات المزود غير متوفرة.';
+            return;
+        }
+
+        statusDiv.innerText = `⏳ جاري تجربة ${provider} بالنموذج ${newModel}...`;
+
+        try {
+            const url = provider === 'gemini' ? config.url(newKey) : config.url;
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: config.headers(newKey),
+                body: JSON.stringify(
+                    config.body([{ role: 'user', content: 'test' }])
+                )
+            });
+
+            const data = await response.json();
+
+            let errorMsg = null;
+            if ((provider === 'groq' || provider === 'openai' || provider === 'custom') && data.error) {
+                errorMsg = data.error.message || JSON.stringify(data.error);
+            }
+            if (provider === 'gemini' && data.error) {
+                errorMsg = data.error.message;
+            }
+
+            if (errorMsg) throw new Error(errorMsg);
+
+            // حفظ الإعدادات
+            API_CONFIG = { provider, key: newKey, model: newModel, customUrl: provider === 'custom' ? customUrl : '' };
+            localStorage.setItem('api_provider', provider);
+            localStorage.setItem('api_key', newKey);
+            localStorage.setItem('api_model', newModel);
+            if (provider === 'custom') {
+                localStorage.setItem('api_custom_url', customUrl);
+            } else {
+                localStorage.removeItem('api_custom_url');
+            }
+
+            let extraNote = '';
+            if (provider === 'openai') extraNote = ' (قد يحتاج رصيد)';
+            if (provider === 'custom') extraNote = ` (رابط: ${customUrl})`;
+
+            statusDiv.innerText = `✅ تم التثبيت! ${provider} | النموذج: ${newModel}${extraNote}`;
+            addLog('system', `تم التحقق من ${provider} بالنموذج ${newModel}`);
+
+        } catch (e) {
+            statusDiv.innerText = `❌ فشل: ${e.message}`;
+        }
+    }
+
+    saveKeyBtn.addEventListener('click', testAndSaveKey);
+
+    // ============ سجل المحادثة ============
+    function addLog(role, content) {
+        chatLog.push({ role, content, time: new Date().toLocaleTimeString() });
+        const entry = document.createElement('div');
+        entry.className = 'log-entry ' + (role === 'user' ? 'user-log' : 'assistant-log');
+        entry.innerHTML = `<strong>${role === 'user' ? '👤 أنت' : '🤖 المساعد'}</strong> (${chatLog[chatLog.length-1].time}):<br>${content.substring(0, 100)}...`;
+        logDiv.appendChild(entry);
+        logDiv.scrollTop = logDiv.scrollHeight;
+    }
+
+    // ============ دالة الاتصال الموحدة ============
+    async function callAPI(systemPrompt) {
+        if (!API_CONFIG.key || !API_CONFIG.provider || !API_CONFIG.model) {
+            throw new Error('الرجاء حفظ مفتاح API واسم النموذج أولاً.');
+        }
+        if (API_CONFIG.provider === 'custom' && !API_CONFIG.customUrl) {
+            throw new Error('الرجاء إدخال رابط API للمزود المخصص.');
+        }
+
+        const config = getProviderConfig(API_CONFIG.provider, API_CONFIG.model, API_CONFIG.customUrl);
+        if (!config) throw new Error('إعدادات المزود غير موجودة.');
+
+        const messages = [
+            { role: 'system', content: systemPrompt }
+        ];
+
+        const url = API_CONFIG.provider === 'gemini' ? config.url(API_CONFIG.key) : config.url;
+
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: config.headers(API_CONFIG.key),
+            body: JSON.stringify(config.body(messages))
+        });
+
+        const data = await response.json();
+
+        if (API_CONFIG.provider === 'groq' || API_CONFIG.provider === 'openai' || API_CONFIG.provider === 'custom') {
+            if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
+            return data.choices[0].message.content;
+        } else if (API_CONFIG.provider === 'gemini') {
+            if (data.error) throw new Error(data.error.message);
+            return data.candidates[0].content.parts[0].text;
+        } else {
+            throw new Error('مزود غير معروف');
+        }
+    }
+
+    function cleanCode(text) {
+        return text.replace(/```html|```|`/g, '').trim();
+    }
+
+    function buildSystemPrompt(basePrompt) {
+        let trainingSection = '';
+        if (trainingData.trim()) {
+            trainingSection = `\n\n--- معلومات تدريبية مهمة (يجب الالتزام بها) ---\n${trainingData}\n--- نهاية التدريب ---\n`;
+        }
+        return basePrompt + trainingSection;
+    }
+
+    async function runSystem(isFinal = false) {
+        if (!API_CONFIG.key || !API_CONFIG.model) {
+            statusDiv.innerText = '❌ الرجاء حفظ مفتاح API واسم النموذج.';
+            return;
+        }
+        if (API_CONFIG.provider === 'custom' && !API_CONFIG.customUrl) {
+            statusDiv.innerText = '❌ الرجاء إدخال رابط API للمزود المخصص.';
+            return;
+        }
+        
+        const input = userInput.value.trim();
+        if (!input && !isFinal) {
+            statusDiv.innerText = '⚠️ يرجى كتابة طلب.';
+            return;
+        }
+
+        const finalInput = (input === 'اكمل') ? 'استمر في تطوير المشروع الحالي بإضافة تحسينات مناسبة' : input;
+
+        historyStack.push(codeHistory);
+        statusDiv.innerText = isFinal ? '🏁 جاري الإنهاء...' : '⚙️ جاري التعديل...';
+
+        let basePrompt;
+        if (isFinal) {
+            basePrompt = `أنت مطور ويب محترف. هذا هو الكود الحالي للمشروع:\n\`\`\`html\n${codeHistory}\n\`\`\`\n
+            قم بإنهاء الصفحة بشكل صحيح: أضف أي وسوم ناقصة، وأغلق جميع الأوسمة مثل </body> و </html> إن لم تكن مغلقة.
+            أعد الكود كاملاً بعد الإنهاء. أجب بالكود فقط بدون شرح.`;
+        } else {
+            basePrompt = `أنت مطور ويب محترف تعمل على مشروع تراكمي.
+            هذا هو الكود الكامل للمشروع حتى الآن:
+            \`\`\`html
+            ${codeHistory}
+            \`\`\`
+            المطلوب: ${finalInput}
+            قم بتعديل الكود أو إضافة العناصر المطلوبة ملف html و ccs لأجل الصفحه تكون واقعيه عنما يطلب منك قم ببناء الكل ، ثم أعد المشروع كاملاً بعد التعديل.
+            لا تغلق أوسمة </body> أو </html> لأننا قد نضيف لاحقاً.
+            أجب بالكود فقط بدون أي نص إضافي.`;
+        }
+
+        const systemPrompt = buildSystemPrompt(basePrompt);
+
+        try {
+            const newCodeRaw = await callAPI(systemPrompt);
+            const newCode = cleanCode(newCodeRaw);
+            codeHistory = newCode;
+            outputDiv.innerText = newCode;
+            statusDiv.innerText = '✅ تم التحديث بنجاح.';
+            addLog('user', isFinal ? 'طلب إنهاء' : finalInput);
+            addLog('assistant', newCode.substring(0, 150));
+        } catch (e) {
+            statusDiv.innerText = '❌ خطأ: ' + e.message;
+            historyStack.pop();
+        }
+    }
+
+    function undo() {
+        if (historyStack.length === 0) {
+            statusDiv.innerText = 'لا يوجد خطوات للتراجع عنها.';
+            return;
+        }
+        codeHistory = historyStack.pop();
+        outputDiv.innerText = codeHistory;
+        statusDiv.innerText = '↩️ تم التراجع إلى الإصدار السابق.';
+        addLog('system', 'تم التراجع عن آخر تعديل');
+    }
+
+    async function extractFiles() {
+        if (!API_CONFIG.key || !API_CONFIG.model) {
+            statusDiv.innerText = '❌ الرجاء حفظ مفتاح API واسم النموذج.';
+            return;
+        }
+        if (API_CONFIG.provider === 'custom' && !API_CONFIG.customUrl) {
+            statusDiv.innerText = '❌ الرجاء إدخال رابط API للمزود المخصص.';
+            return;
+        }
+        if (!codeHistory) {
+            statusDiv.innerText = 'لا يوجد كود لاستخراج الملفات منه.';
+            return;
+        }
+        statusDiv.innerText = '📂 جاري استخراج HTML/CSS/JS...';
+        const prompt = buildSystemPrompt(`الكود التالي هو مشروع HTML كامل:
+        \`\`\`html
+        ${codeHistory}
+        \`\`\`
+        قم بفصل الكود إلى ثلاثة أجزاء: HTML، CSS، JavaScript.
+        أعد النتيجة بصيغة JSON فقط بدون شرح:
+        {"html":"...","css":"...","js":"..."}`);
+        try {
+            const rawJson = await callAPI(prompt);
+            const jsonStr = rawJson.replace(/```json|```/g, '').trim();
+            const files = JSON.parse(jsonStr);
+
+            let fileOutput = '';
+            if (files.html) fileOutput += '<!-- ===== HTML ===== -->\n' + files.html + '\n\n';
+            if (files.css) fileOutput += '/* ===== CSS ===== */\n' + files.css + '\n\n';
+            if (files.js) fileOutput += '// ===== JavaScript =====\n' + files.js;
+
+            outputDiv.innerText = fileOutput || rawJson;
+            statusDiv.innerText = '✅ تم تقسيم الملفات بنجاح.';
+            addLog('assistant', 'تم تقسيم المشروع إلى HTML/CSS/JS');
+        } catch (e) {
+            statusDiv.innerText = '❌ فشل استخراج الملفات: ' + e.message;
+        }
+    }
+
+    // ============ دوال التدريب ============
+    function saveTrainingToLocal() {
+        const data = trainingDataInput.value;
+        localStorage.setItem('training_data', data);
+        trainingData = data;
+        trainStatus.innerText = '✅ تم حفظ التدريب.';
+    }
+
+    function exportTraining() {
+        const data = trainingDataInput.value;
+        const blob = new Blob([data], {type: 'application/json'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'training_data.txt';
+        a.click();
+        URL.revokeObjectURL(url);
+        trainStatus.innerText = '⬇️ تم تصدير ملف التدريب.';
+    }
+
+    function importTraining() {
+        importFileInput.click();
+    }
+
+    importFileInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            trainingDataInput.value = ev.target.result;
+            saveTrainingToLocal();
+            trainStatus.innerText = '⬆️ تم استيراد التدريب.';
+        };
+        reader.readAsText(file);
+        importFileInput.value = '';
+    });
+
+    function clearTraining() {
+        if (confirm('هل تريد مسح جميع بيانات التدريب؟')) {
+            localStorage.removeItem('training_data');
+            trainingData = '';
+            trainingDataInput.value = '';
+            trainStatus.innerText = '🗑️ تم مسح التدريب.';
+        }
+    }
+
+    trainBtn.addEventListener('click', () => {
+        trainingDataInput.value = trainingData;
+        trainModal.style.display = 'flex';
+        trainStatus.innerText = '';
+    });
+
+    closeTrainModalBtn.addEventListener('click', () => {
+        trainModal.style.display = 'none';
+    });
+
+    window.addEventListener('click', (e) => {
+        if (e.target === trainModal) {
+            trainModal.style.display = 'none';
+        }
+    });
+
+    saveTrainingBtn.addEventListener('click', saveTrainingToLocal);
+    exportTrainingBtn.addEventListener('click', exportTraining);
+    importTrainingBtn.addEventListener('click', importTraining);
+    clearTrainingBtn.addEventListener('click', clearTraining);
+
+    // ============ ربط الأزرار ============
+    addBtn.addEventListener('click', () => runSystem(false));
+    finishBtn.addEventListener('click', () => runSystem(true));
+    undoBtn.addEventListener('click', undo);
+    extractBtn.addEventListener('click', extractFiles);
+
+    userInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            runSystem(false);
+        }
+    });
+
+    // تهيئة حقل الرابط المخصص عند التحميل
+    toggleCustomUrl();
+    console.log('🚀 المساعد جاهز. اختر المزود واكتب مفتاحك ونموذجك.');
+</script>
+</body>
+</html>
